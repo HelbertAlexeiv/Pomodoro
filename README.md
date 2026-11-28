@@ -20,3 +20,12 @@ npm run build   # build de producción en dist/
 npm run preview # previsualizar el build
 npm run lint    # lint con oxlint
 ```
+
+## Despliegue
+
+La app se publica en GitHub Pages: https://helbertalexeiv.github.io/Pomodoro/
+
+Cada push a `main` ejecuta el workflow `.github/workflows/deploy.yml`, que compila
+el proyecto y publica `dist/`. Requiere tener **Settings → Pages → Source: GitHub Actions**.
+
+Si cambia el nombre del repositorio, hay que actualizar `base` en `vite.config.js`.
