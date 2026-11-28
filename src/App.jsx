@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
+import Settings from './Settings.jsx'
+import {
+  MODES,
+  loadState,
+  nextMode,
+  saveState,
+  secondsLeft,
+  timerReducer,
+} from './timerState.js'
 import './App.css'
-
-const MODES = {
-  pomodoro: { label: 'Pomodoro', minutes: 25 },
-  short: { label: 'Descanso corto', minutes: 5 },
-  long: { label: 'Descanso largo', minutes: 15 },
-}
-
-const POMODOROS_BEFORE_LONG_BREAK = 4
 
 function formatTime(totalSeconds) {
   const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0')
@@ -33,91 +34,164 @@ function playBeep() {
   }
 }
 
-function App() {
-  const [mode, setMode] = useState('pomodoro')
-  const [secondsLeft, setSecondsLeft] = useState(MODES.pomodoro.minutes * 60)
-  const [isRunning, setIsRunning] = useState(false)
-  const [completed, setCompleted] = useState(0)
+const canNotify = () => typeof Notification !== 'undefined'
 
-  const switchMode = (newMode) => {
-    setMode(newMode)
-    setSecondsLeft(MODES[newMode].minutes * 60)
-    setIsRunning(false)
+function requestNotificationPermission() {
+  if (canNotify() && Notification.permission === 'default') {
+    Promise.resolve(Notification.requestPermission()).catch(() => {})
   }
+}
 
-  // Cuenta regresiva: un tick por segundo mientras está en marcha
+function notifyEnd(finishedMode, upcomingMode) {
+  playBeep()
+  if (!canNotify() || Notification.permission !== 'granted' || !document.hidden) return
+  const title =
+    finishedMode === 'pomodoro' ? '¡Pomodoro terminado!' : 'Descanso terminado'
+  try {
+    new Notification(title, {
+      body: `Siguiente: ${MODES[upcomingMode]}`,
+      icon: `${import.meta.env.BASE_URL}favicon.svg`,
+      tag: 'pomodoro',
+    })
+  } catch {
+    // Algunos navegadores móviles no permiten crear notificaciones así
+  }
+}
+
+function App() {
+  const [state, dispatch] = useReducer(timerReducer, undefined, loadState)
+  const [now, setNow] = useState(() => Date.now())
+  const [showSettings, setShowSettings] = useState(false)
+  const finishedRef = useRef(null)
+
+  const { mode, isRunning, endTime, completed, durations } = state
+  const left = secondsLeft(state, now)
+  const total = durations[mode] * 60
+  const progress = Math.min(100, ((total - left) / total) * 100)
+
+  // Mientras corre, refresca la hora; al llegar a la hora de fin, cierra el periodo
   useEffect(() => {
     if (!isRunning) return
-    const id = setTimeout(() => {
-      if (secondsLeft > 1) {
-        setSecondsLeft(secondsLeft - 1)
+    const tick = () => {
+      const t = Date.now()
+      if (t < endTime) {
+        setNow(t)
         return
       }
-      // Fin del periodo: sonido y cambio automático de modo
-      playBeep()
-      let next = 'pomodoro'
-      if (mode === 'pomodoro') {
-        const total = completed + 1
-        setCompleted(total)
-        next = total % POMODOROS_BEFORE_LONG_BREAK === 0 ? 'long' : 'short'
-      }
-      setMode(next)
-      setSecondsLeft(MODES[next].minutes * 60)
-      setIsRunning(false)
-    }, 1000)
-    return () => clearTimeout(id)
-  }, [isRunning, secondsLeft, mode, completed])
+      if (finishedRef.current === endTime) return
+      finishedRef.current = endTime
+      const done = mode === 'pomodoro' ? completed + 1 : completed
+      notifyEnd(mode, nextMode(mode, done))
+      dispatch({ type: 'finish' })
+    }
+    const id = setInterval(tick, 250)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [isRunning, endTime, mode, completed])
+
+  // Guarda el estado para sobrevivir a recargas
+  useEffect(() => {
+    saveState(state)
+  }, [state])
 
   // Tiempo restante en la pestaña del navegador
   useEffect(() => {
-    document.title = `${formatTime(secondsLeft)} · ${MODES[mode].label}`
-  }, [secondsLeft, mode])
+    document.title = `${formatTime(left)} · ${MODES[mode]}`
+  }, [left, mode])
 
-  const reset = () => {
-    setSecondsLeft(MODES[mode].minutes * 60)
-    setIsRunning(false)
+  const toggleRunning = () => {
+    const t = Date.now()
+    if (isRunning) {
+      dispatch({ type: 'pause', now: t })
+    } else {
+      requestNotificationPermission()
+      setNow(t)
+      dispatch({ type: 'start', now: t })
+    }
   }
 
-  const total = MODES[mode].minutes * 60
-  const progress = ((total - secondsLeft) / total) * 100
+  const status =
+    mode === 'pomodoro'
+      ? `Pomodoro #${completed + 1} · Hora de concentrarse`
+      : 'Tómate un descanso'
 
   return (
     <main className={`app mode-${mode}`}>
       <div className="card">
-        <h1>Pomodoro</h1>
+        <header className="card-header">
+          <h1 className="sr-only">Pomodoro</h1>
+          <p className="status">{status}</p>
+          <button
+            className="icon-button"
+            onClick={() => setShowSettings((s) => !s)}
+            aria-expanded={showSettings}
+            aria-label="Ajustes"
+            title="Ajustes"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M19.14 12.94a7.14 7.14 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.66 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.14 7.14 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.04.24.25.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"
+              />
+            </svg>
+          </button>
+        </header>
 
-        <nav className="tabs">
-          {Object.entries(MODES).map(([key, { label }]) => (
-            <button
-              key={key}
-              className={key === mode ? 'tab active' : 'tab'}
-              onClick={() => switchMode(key)}
+        {showSettings ? (
+          <Settings
+            durations={durations}
+            onSave={(d) => dispatch({ type: 'setDurations', durations: d })}
+            onResetCount={() => dispatch({ type: 'resetCount' })}
+            onClose={() => setShowSettings(false)}
+          />
+        ) : (
+          <>
+            <nav className="tabs">
+              {Object.entries(MODES).map(([key, label]) => (
+                <button
+                  key={key}
+                  className={key === mode ? 'tab active' : 'tab'}
+                  onClick={() => dispatch({ type: 'switchMode', mode: key })}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+
+            <div className="time" aria-live="off">
+              {formatTime(left)}
+            </div>
+
+            <div
+              className="progress"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress)}
             >
-              {label}
-            </button>
-          ))}
-        </nav>
+              <div className="progress-bar" style={{ width: `${progress}%` }} />
+            </div>
 
-        <div className="time" aria-live="polite">
-          {formatTime(secondsLeft)}
-        </div>
+            <div className="controls">
+              <button className="primary" onClick={toggleRunning}>
+                {isRunning ? 'Pausar' : 'Iniciar'}
+              </button>
+              <button
+                className="secondary"
+                onClick={() => dispatch({ type: 'reset' })}
+              >
+                Reiniciar
+              </button>
+            </div>
 
-        <div className="progress">
-          <div className="progress-bar" style={{ width: `${progress}%` }} />
-        </div>
-
-        <div className="controls">
-          <button className="primary" onClick={() => setIsRunning((r) => !r)}>
-            {isRunning ? 'Pausar' : 'Iniciar'}
-          </button>
-          <button className="secondary" onClick={reset}>
-            Reiniciar
-          </button>
-        </div>
-
-        <p className="counter">
-          Pomodoros completados: <strong>{completed}</strong>
-        </p>
+            <p className="counter">
+              Pomodoros completados: <strong>{completed}</strong>
+            </p>
+          </>
+        )}
       </div>
     </main>
   )
