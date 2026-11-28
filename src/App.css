@@ -1,0 +1,115 @@
+.app {
+  --accent: #ba4949;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--accent);
+  transition: background 0.4s ease;
+}
+
+.mode-short {
+  --accent: #38858a;
+}
+
+.mode-long {
+  --accent: #397097;
+}
+
+.card {
+  width: 100%;
+  max-width: 440px;
+  padding: 32px 24px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.12);
+  text-align: center;
+}
+
+h1 {
+  margin: 0 0 20px;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.tab {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #fff;
+}
+
+.tab:hover {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.tab.active {
+  background: rgba(0, 0, 0, 0.2);
+  font-weight: 600;
+}
+
+.time {
+  margin: 24px 0 16px;
+  font-size: clamp(4rem, 20vw, 6.5rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.progress {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+}
+
+.progress-bar {
+  height: 100%;
+  background: #fff;
+  transition: width 0.3s linear;
+}
+
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.controls button {
+  min-width: 120px;
+  padding: 12px 20px;
+  border-radius: 8px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.primary {
+  border: none;
+  background: #fff;
+  color: var(--accent);
+}
+
+.secondary {
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  background: transparent;
+  color: #fff;
+}
+
+.controls button:active {
+  transform: translateY(2px);
+}
+
+.counter {
+  margin: 24px 0 0;
+  opacity: 0.9;
+}
