@@ -1,5 +1,5 @@
 .app {
-  --accent: #ba4949;
+  --accent: #1c1c1c;
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -10,11 +10,11 @@
 }
 
 .mode-short {
-  --accent: #38858a;
+  --accent: #2e2e2e;
 }
 
 .mode-long {
-  --accent: #397097;
+  --accent: #404040;
 }
 
 .card {
